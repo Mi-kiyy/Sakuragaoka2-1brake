@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ゴーカート ブレーキリンク機構シミュレーター v15 (可動域＆穴あけ範囲追加)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            background-color: #f8fafc;
+        }
+        #sidebar {
+            width: 420px;
+            background-color: #fff;
+            padding: 15px 20px;
+            box-shadow: 3px 0 10px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+        #main {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px 20px;
+            align-items: center;
+            overflow-y: auto;
+            background-color: #f1f5f9;
+        }
+        .canvas-wrapper {
+            width: 100%;
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .canvas-header {
+            background: #f8fafc;
+            padding: 8px 15px;
+            border-bottom: 1px solid #e2e8f0;
+            font-weight: bold;
+            color: #1e293b;
+            display: flex;
+            justify-content: space-between;
+        }
+        .canvas-header span.badge {
+            background: #ef4444;
+            color: white;
+            font-size: 0.8em;
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+        canvas {
+            background-color: #fff;
+            width: 100%;
+            /* 画面サイズに合わせて縮小されるように調整 */
+            max-height: 42vh;
+            object-fit: contain;
+        }
+        h2 {
+            font-size: 1.2em;
+            margin-top: 0;
+            color: #0f172a;
+            border-bottom: 3px solid #0284c7;
+            padding-bottom: 8px;
+        }
+        .section-title {
+            font-weight: bold;
+            color: #0f172a;
+            background: #f0f9ff;
+            padding: 6px 10px;
+            border-left: 4px solid #0284c7;
+            margin-top: 15px;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+        }
+        .control-item {
+            margin-bottom: 8px;
+            padding: 0 5px;
+        }
+        .flex-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .control-item label {
+            font-size: 0.85em;
+            color: #475569;
+        }
+        .control-item input[type="range"] {
+            width: 100%;
+            margin-top: 4px;
+        }
+        .control-item input[type="number"] {
+            width: 65px;
+            padding: 4px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            text-align: right;
+            font-family: monospace;
+        }
+        .highlight-box {
+            background: #eff6ff; 
+            padding: 10px; 
+            border-radius: 6px;
+            border: 1px solid #bfdbfe;
+        }
+        #status-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 6px;
+            font-weight: bold;
+            text-align: center;
+            font-size: 1.1em;
+            transition: all 0.3s ease;
+        }
+        .status-ok { background-color: #dcfce7; border: 1px solid #22c55e; color: #15803d; }
+        .status-brake { background-color: #fef08a; border: 1px solid #eab308; color: #854d0e; }
+        .status-error { background-color: #fee2e2; border: 1px solid #ef4444; color: #b91c1c; }
+        .info-text {
+            font-size: 0.8em;
+            color: #0369a1;
+            font-weight: bold;
+            margin-bottom: 10px;
+            background: #e0f2fe;
+            padding: 5px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2>🛠️ ゴーカート機構シミュレーター</h2>
+        <div class="info-text">ペダルの可動域設定と穴あけ範囲の計算に対応しました</div>
+        
+        <div class="control-item highlight-box">
+            <div class="flex-row">
+                <label style="font-weight:bold; color:#1e40af;">▶ 現在のペダル角度 (°)</label>
+                <input type="number" id="val_angle" data-link="angle" readonly style="background:#f8fafc;">
+            </div>
+            <input type="range" id="angle" min="90" max="135" step="1">
+            <div style="font-size:0.75em; color:#64748b; text-align:center; margin-top:4px;">
+                ※下の「可動域設定」の範囲内で動かせます
+            </div>
+        </div>
+
+        <div class="section-title" style="border-left-color: #ef4444; background: #fef2f2;">2. ブレーキペダル設定</div>
+        <div class="control-item"><div class="flex-row"><label style="color:#b91c1c; font-weight:bold;">可動域 最小角度 (°)</label><input type="number" id="angle_min" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label style="color:#b91c1c; font-weight:bold;">可動域 最大角度 (°)</label><input type="number" id="angle_max" step="1"></div></div>
+        <hr style="border: 0; border-top: 1px dashed #cbd5e1; margin: 10px 0;">
+        <div class="control-item"><div class="flex-row"><label>車体固定点 X座標</label><input type="number" id="pedal_pivot_x" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>木材の幅・厚さ (cm)</label><input type="number" id="pedal_thick" step="0.5"></div></div>
+        <div class="control-item"><div class="flex-row"><label>上部への突き出し (cm)</label><input type="number" id="pedal_upper_len" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>下部への突き出し (cm)</label><input type="number" id="pedal_lower_len" step="1"></div></div>
+
+        <div class="section-title">1. 車体とタイヤ (前面 X=0)</div>
+        <div class="control-item"><div class="flex-row"><label>車体の長さ (cm)</label><input type="number" id="floor_len" step="5"></div></div>
+        <div class="control-item"><div class="flex-row"><label>車体の厚み (cm)</label><input type="number" id="floor_thick" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>車体底面と地面の距離 (cm)</label><input type="number" id="ground_clear" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>タイヤ中心 X座標</label><input type="number" id="tire_x" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>タイヤ中心 Y座標</label><input type="number" id="tire_y" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>タイヤの直径 (cm)</label><input type="number" id="tire_dia" step="1"></div></div>
+
+        <div class="section-title">3. 板材A（接続ロッド）</div>
+        <div class="control-item"><div class="flex-row"><label>穴〜穴の長さ (cm)</label><input type="number" id="board_A_len" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>木材の幅・厚さ (cm)</label><input type="number" id="board_A_thick" step="0.5"></div></div>
+
+        <div class="section-title">4. 角材A（後方ロッカーアーム）</div>
+        <div class="control-item"><div class="flex-row"><label>車体固定点 X座標</label><input type="number" id="block_A_pivot_x" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>車体「底面」からのYオフセット</label><input type="number" id="block_A_offset_y" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>幅・厚さ (cm)</label><input type="number" id="block_A_thick" step="0.5"></div></div>
+        <div class="control-item"><div class="flex-row"><label>支点〜板材Aの対角接続距離</label><input type="number" id="block_A_hinge_r" step="1"></div></div>
+
+        <div class="section-title">5. 板材B（角材Aのタイヤ側に並行固定）</div>
+        <div class="control-item"><div class="flex-row"><label>長さ (cm)</label><input type="number" id="board_B_len" step="1"></div></div>
+        <div class="control-item"><div class="flex-row"><label>木材の幅・厚さ (cm)</label><input type="number" id="board_B_thick" step="0.5"></div></div>
+
+        <div id="status-box" class="status-ok">準備完了</div>
+    </div>
+
+    <div id="main">
+        <div class="canvas-wrapper">
+            <div class="canvas-header">
+                🚙 全体プレビュー 
+                <span style="font-weight:normal; font-size:0.85em; color:#64748b;">(全体の動きの確認)</span>
+            </div>
+            <canvas id="simCanvas" width="950" height="420"></canvas>
+        </div>
+
+        <div class="canvas-wrapper">
+            <div class="canvas-header">
+                🔍 穴あけ範囲プレビュー（拡大図）
+                <span class="badge" id="hole-badge">穴の長さ: -- cm</span>
+            </div>
+            <canvas id="zoomCanvas" width="950" height="300"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // --- 初期状態 ---
+        const state = {
+            angle_min: 90,
+            angle_max: 135,
+            angle: 90, 
+            floor_len: 160,
+            floor_thick: 5,
+            ground_clear: 15,
+            tire_x: -140,
+            tire_y: 14,
+            tire_dia: 28,
+            pedal_pivot_x: -20,
+            pedal_thick: 4,
+            pedal_upper_len: 25,
+            pedal_lower_len: 18,
+            board_A_len: 100,
+            board_A_thick: 4,
+            block_A_pivot_x: -120,
+            block_A_offset_y: 0,
+            block_A_thick: 6,
+            block_A_hinge_r: 15,
+            board_B_len: 16,
+            board_B_thick: 5
+        };
+
+        const canvasMain = document.getElementById('simCanvas');
+        const ctxMain = canvasMain.getContext('2d');
+        const canvasZoom = document.getElementById('zoomCanvas');
+        const ctxZoom = canvasZoom.getContext('2d');
+        const statusBox = document.getElementById('status-box');
+        const holeBadge = document.getElementById('hole-badge');
+        const sliderAngle = document.getElementById('angle');
+
+        // メイン図用設定
+        const MAIN_SCALE = 4.5;
+        const MAIN_OFFSET_X = 850; 
+        const MAIN_OFFSET_Y = 320; 
+
+        // ズーム図用設定
+        const ZOOM_SCALE = 12;
+        let ZOOM_OFFSET_X = canvasZoom.width / 2;
+        let ZOOM_OFFSET_Y = 80;
+
+        function updateSliderLimits() {
+            if (state.angle_min > state.angle_max) state.angle_max = state.angle_min;
+            sliderAngle.min = state.angle_min;
+            sliderAngle.max = state.angle_max;
+            if (state.angle < state.angle_min) state.angle = state.angle_min;
+            if (state.angle > state.angle_max) state.angle = state.angle_max;
+            sliderAngle.value = state.angle;
+            document.getElementById('val_angle').value = state.angle;
+        }
+
+        Object.keys(state).forEach(key => {
+            const el = document.getElementById(key);
+            if (el) {
+                el.value = state[key];
+                el.addEventListener('input', (e) => {
+                    state[key] = parseFloat(e.target.value);
+                    if (key === 'angle_min' || key === 'angle_max') updateSliderLimits();
+                    if (el.dataset.link) document.getElementById(el.dataset.link).value = state[key];
+                    if (el.id === 'angle') document.getElementById('val_angle').value = state[key];
+                    drawAll();
+                });
+            }
+        });
+
+        // 座標変換関数ファクトリ
+        function createTransform(offsetX, offsetY, scale, pivotX = 0, pivotY = 0) {
+            return function(mathX, mathY) {
+                return { 
+                    x: offsetX + (mathX - pivotX) * scale, 
+                    y: offsetY - (mathY - pivotY) * scale 
+                };
+            }
+        }
+
+        function drawGrid(ctx, toCanvasFn, w, h, originMathX, originMathY, stepSize, drawAxis=true) {
+            ctx.save();
+            ctx.lineWidth = 1;
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            // 適当な範囲で描画
+            for (let x = -200; x <= 50; x += stepSize) {
+                const isMain = x % (stepSize*2) === 0;
+                ctx.strokeStyle = isMain ? '#cbd5e1' : '#f1f5f9';
+                const pt = toCanvasFn(x, 0);
+                ctx.beginPath(); ctx.moveTo(pt.x, 0); ctx.lineTo(pt.x, h); ctx.stroke();
+                if (isMain && drawAxis && x !== 0) {
+                    ctx.fillStyle = '#64748b'; ctx.fillText(x, pt.x, toCanvasFn(0, originMathY).y + 15);
+                }
+            }
+            for (let y = -50; y <= 100; y += stepSize) {
+                const isMain = y % (stepSize*2) === 0;
+                ctx.strokeStyle = isMain ? '#cbd5e1' : '#f1f5f9';
+                const pt = toCanvasFn(0, y);
+                ctx.beginPath(); ctx.moveTo(0, pt.y); ctx.lineTo(w, pt.y); ctx.stroke();
+                if (isMain && drawAxis && y !== 0) {
+                    ctx.fillStyle = '#64748b'; ctx.fillText(y, toCanvasFn(originMathX, 0).x - 15, pt.y);
+                }
+            }
+
+            if (drawAxis) {
+                ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+                const origin = toCanvasFn(0, 0);
+                ctx.beginPath(); ctx.moveTo(0, origin.y); ctx.lineTo(w, origin.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(origin.x, 0); ctx.lineTo(origin.x, h); ctx.stroke();
+                ctx.fillStyle = '#16a34a'; ctx.font = 'bold 12px sans-serif';
+                ctx.fillText("━ 地面 (Y=0)", w / 2, origin.y + 15);
+            }
+            ctx.restore();
+        }
+
+        // 図形描画ユーティリティ
+        function drawRectLink(ctx, toCanvasFn, scale, x, y, length, width, angleRad, colorFill, colorStroke, alignCorner = false, cornerSide = 1) {
+            const pt = toCanvasFn(x, y);
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(-angleRad);
+            const pxL = length * scale;
+            const pxW = width * scale;
+            const gap = alignCorner ? 0 : 3; 
+            let yStart = -pxW / 2;
+            if (alignCorner) yStart = cornerSide > 0 ? 0 : -pxW;
+            ctx.fillStyle = colorFill; ctx.strokeStyle = colorStroke; ctx.lineWidth = 1.5;
+            ctx.fillRect(gap, yStart, pxL - gap*2, pxW);
+            ctx.strokeRect(gap, yStart, pxL - gap*2, pxW);
+            ctx.restore();
+        }
+
+        function drawRectPedal(ctx, toCanvasFn, scale, x, y, upperL, lowerL, width, tiltRad, colorFill, colorStroke, alignCorner = false, cornerSide = 1) {
+            const pt = toCanvasFn(x, y);
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(tiltRad);
+            const pxUp = upperL * scale;
+            const pxDown = lowerL * scale;
+            const pxW = width * scale;
+            let xStart = -pxW / 2;
+            if (alignCorner) xStart = cornerSide > 0 ? 0 : -pxW;
+            ctx.fillStyle = colorFill; ctx.strokeStyle = colorStroke; ctx.lineWidth = 1.5;
+            ctx.fillRect(xStart, -pxUp, pxW, pxUp + pxDown);
+            ctx.strokeRect(xStart, -pxUp, pxW, pxUp + pxDown);
+            ctx.restore();
+        }
+
+        function drawHinge(ctx, toCanvasFn, x, y) {
+            const pt = toCanvasFn(x, y);
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff'; ctx.fill();
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 2; ctx.stroke();
+        }
+
+        function getIntersection(x1, y1, r1, x2, y2, r2) {
+            const d = Math.hypot(x2 - x1, y2 - y1);
+            if (d > r1 + r2 || d < Math.abs(r1 - r2) || d === 0) return null;
+            const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+            const h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+            const x3 = x1 + a * (x2 - x1) / d;
+            const y3 = y1 + a * (y2 - y1) / d;
+            const ix1 = x3 + h * (y2 - y1) / d;
+            const iy1 = y3 - h * (x2 - x1) / d;
+            const ix2 = x3 - h * (y2 - y1) / d;
+            const iy2 = y3 + h * (x2 - x1) / d;
+            return (iy1 < iy2) ? {x: ix1, y: iy1} : {x: ix2, y: iy2};
+        }
+
+        // --- 描画メイン処理 ---
+        function drawAll() {
+            updateSliderLimits();
+            
+            // 共通の計算
+            const floor_y_bottom = state.ground_clear;
+            const floor_y_top = state.ground_clear + state.floor_thick;
+            const pedal_pivot_y = floor_y_top;
+            const actual_block_A_pivot_y = floor_y_bottom + state.block_A_offset_y;
+            const tire_radius = state.tire_dia / 2;
+            const tiltRad = (state.angle - 90) * Math.PI / 180;
+
+            // ===== 1. 穴の範囲計算 =====
+            let hole_min_x = Infinity;
+            let hole_max_x = -Infinity;
+            const Px = state.pedal_pivot_x;
+            const Py = pedal_pivot_y;
+            const T = state.floor_thick;
+            const W = state.pedal_thick;
+            
+            for (let a = state.angle_min; a <= state.angle_max; a += 1) {
+                let tRad = (a - 90) * Math.PI / 180;
+                // ほぼ水平の場合は異常値になるので除外
+                if (Math.abs(tRad) > Math.PI/2 * 0.95) continue; 
+                
+                // 床材の上面(H=0)と下面(H=-T)におけるX座標の4点を算出
+                let x1 = Px - (W / 2) / Math.cos(tRad) - T * Math.tan(tRad); // 下面左
+                let x2 = Px + (W / 2) / Math.cos(tRad) - T * Math.tan(tRad); // 下面右
+                let x3 = Px - (W / 2) / Math.cos(tRad);                      // 上面左
+                let x4 = Px + (W / 2) / Math.cos(tRad);                      // 上面右
+                
+                hole_min_x = Math.min(hole_min_x, x1, x2, x3, x4);
+                hole_max_x = Math.max(hole_max_x, x1, x2, x3, x4);
+            }
+            const hole_length = hole_max_x - hole_min_x;
+            holeBadge.innerText = `穴の長さ: ${hole_length.toFixed(1)} cm`;
+
+
+            // ===== 2. 全体プレビュー (simCanvas) =====
+            const toMain = createTransform(MAIN_OFFSET_X, MAIN_OFFSET_Y, MAIN_SCALE, 0, 0);
+            ctxMain.clearRect(0, 0, canvasMain.width, canvasMain.height);
+            drawGrid(ctxMain, toMain, canvasMain.width, canvasMain.height, 0, 0, 20, true);
+
+            // 車体
+            const ptFloorTL = toMain(-state.floor_len, floor_y_top);
+            const ptFloorBR = toMain(0, floor_y_bottom);
+            ctxMain.fillStyle = 'rgba(252, 211, 77, 0.3)';
+            ctxMain.fillRect(ptFloorTL.x, ptFloorTL.y, ptFloorBR.x - ptFloorTL.x, ptFloorBR.y - ptFloorTL.y);
+            ctxMain.strokeStyle = 'rgba(180, 83, 9, 0.6)'; ctxMain.lineWidth = 2;
+            ctxMain.strokeRect(ptFloorTL.x, ptFloorTL.y, ptFloorBR.x - ptFloorTL.x, ptFloorBR.y - ptFloorTL.y);
+            
+            // タイヤ
+            const ptTire = toMain(state.tire_x, state.tire_y);
+            ctxMain.beginPath(); ctxMain.arc(ptTire.x, ptTire.y, tire_radius * MAIN_SCALE, 0, Math.PI * 2);
+            ctxMain.fillStyle = 'rgba(51, 65, 85, 0.2)'; ctxMain.fill();
+            ctxMain.strokeStyle = 'rgba(15, 23, 42, 0.6)'; ctxMain.lineWidth = 3; ctxMain.stroke();
+
+            // 機構
+            const pedal_tip_x = state.pedal_pivot_x - state.pedal_lower_len * Math.sin(tiltRad);
+            const pedal_tip_y = pedal_pivot_y - state.pedal_lower_len * Math.cos(tiltRad);
+
+            const hinge2 = getIntersection(pedal_tip_x, pedal_tip_y, state.board_A_len, state.block_A_pivot_x, actual_block_A_pivot_y, state.block_A_hinge_r);
+
+            // ペダル描画
+            drawRectPedal(ctxMain, toMain, MAIN_SCALE, state.pedal_pivot_x, pedal_pivot_y, state.pedal_upper_len, state.pedal_lower_len, state.pedal_thick, tiltRad, 'rgba(59, 130, 246, 0.3)', 'rgba(30, 58, 138, 0.6)', true, 1);
+            drawHinge(ctxMain, toMain, state.pedal_pivot_x, pedal_pivot_y);
+
+            if (!hinge2) {
+                statusBox.className = "status-error";
+                statusBox.innerHTML = "❌ 寸法エラー：木材が届かずスタックしています";
+                ctxZoom.clearRect(0,0, canvasZoom.width, canvasZoom.height);
+                return;
+            }
+
+            const block_tip_x = hinge2.x;
+            const block_tip_y = hinge2.y;
+            
+            const board_A_ang = Math.atan2(block_tip_y - pedal_tip_y, block_tip_x - pedal_tip_x);
+            drawRectLink(ctxMain, toMain, MAIN_SCALE, pedal_tip_x, pedal_tip_y, state.board_A_len, state.board_A_thick, board_A_ang, 'rgba(34, 197, 94, 0.3)', 'rgba(20, 83, 45, 0.6)', true, -1);
+            drawHinge(ctxMain, toMain, pedal_tip_x, pedal_tip_y);
+
+            const R = state.block_A_hinge_r;
+            const valid_W = Math.min(state.block_A_thick, R - 0.1); 
+            const L = Math.sqrt(R * R - valid_W * valid_W);
+            const alpha = Math.atan2(valid_W, L);
+            const block_A_ang = Math.atan2(block_tip_y - actual_block_A_pivot_y, block_tip_x - state.block_A_pivot_x);
+            const side_ang_math = block_A_ang - alpha;
+
+            const ptA = toMain(state.block_A_pivot_x, actual_block_A_pivot_y);
+            ctxMain.save(); ctxMain.translate(ptA.x, ptA.y); ctxMain.rotate(-side_ang_math);
+            ctxMain.fillStyle = 'rgba(245, 158, 11, 0.3)'; ctxMain.strokeStyle = 'rgba(120, 53, 15, 0.6)'; ctxMain.lineWidth = 1.5;
+            ctxMain.fillRect(0, 0, L * MAIN_SCALE, -valid_W * MAIN_SCALE); ctxMain.strokeRect(0, 0, L * MAIN_SCALE, -valid_W * MAIN_SCALE);
+            ctxMain.restore();
+
+            drawHinge(ctxMain, toMain, state.block_A_pivot_x, actual_block_A_pivot_y);
+            drawHinge(ctxMain, toMain, block_tip_x, block_tip_y);
+
+            const is_edge2_left = -Math.sin(side_ang_math) < 0; 
+            const normal_offset = is_edge2_left ? (valid_W + state.board_B_thick / 2) : (-state.board_B_thick / 2);
+            const board_B_start_x = state.block_A_pivot_x + normal_offset * -Math.sin(side_ang_math);
+            const board_B_start_y = actual_block_A_pivot_y + normal_offset * Math.cos(side_ang_math);
+            let board_B_rad = side_ang_math;
+            if (Math.cos(board_B_rad) > 0) board_B_rad += Math.PI;
+
+            drawRectLink(ctxMain, toMain, MAIN_SCALE, board_B_start_x, board_B_start_y, state.board_B_len, state.board_B_thick, board_B_rad, 'rgba(239, 68, 68, 0.3)', 'rgba(127, 29, 29, 0.6)', false);
+
+            // ブレーキ判定
+            const dx = state.tire_x - board_B_start_x;
+            const dy = state.tire_y - board_B_start_y;
+            const local_cx = dx * Math.cos(-board_B_rad) - dy * Math.sin(-board_B_rad);
+            const local_cy = dx * Math.sin(-board_B_rad) + dy * Math.cos(-board_B_rad);
+            const closestX = Math.max(0, Math.min(local_cx, state.board_B_len));
+            const closestY = Math.max(-state.board_B_thick / 2, Math.min(local_cy, state.board_B_thick / 2));
+            const distToTire = Math.hypot(local_cx - closestX, local_cy - closestY) - tire_radius;
+
+            if (distToTire <= 0) {
+                statusBox.className = "status-brake"; statusBox.innerHTML = `⚠️ ブレーキ作動！ (食い込み: ${Math.abs(distToTire).toFixed(1)} cm)`;
+                const hit_x = board_B_start_x + closestX * Math.cos(board_B_rad) - closestY * Math.sin(board_B_rad);
+                const hit_y = board_B_start_y + closestX * Math.sin(board_B_rad) + closestY * Math.cos(board_B_rad);
+                const ptHit = toMain(hit_x, hit_y);
+                ctxMain.beginPath(); ctxMain.arc(ptHit.x, ptHit.y, 12, 0, Math.PI*2);
+                ctxMain.fillStyle = 'rgba(239, 68, 68, 0.6)'; ctxMain.fill();
+            } else {
+                statusBox.className = "status-ok"; statusBox.innerHTML = `✅ ブレーキ開放中 (タイヤまで最短 ${distToTire.toFixed(1)} cm)`;
+            }
+
+
+            // ===== 3. 穴あけ範囲プレビュー (zoomCanvas) =====
+            const toZoom = createTransform(ZOOM_OFFSET_X, ZOOM_OFFSET_Y, ZOOM_SCALE, state.pedal_pivot_x, floor_y_top);
+            ctxZoom.clearRect(0, 0, canvasZoom.width, canvasZoom.height);
+            drawGrid(ctxZoom, toZoom, canvasZoom.width, canvasZoom.height, state.pedal_pivot_x, floor_y_top, 5, false);
+
+            // 車体床材 (強調)
+            const zFloorTL = toZoom(-state.floor_len, floor_y_top);
+            const zFloorBR = toZoom(0, floor_y_bottom);
+            ctxZoom.fillStyle = 'rgba(252, 211, 77, 0.6)'; // 濃い目
+            ctxZoom.fillRect(zFloorTL.x, zFloorTL.y, zFloorBR.x - zFloorTL.x, zFloorBR.y - zFloorTL.y);
+            
+            // 穴あけ範囲のハイライト (赤色ハッチング風)
+            const holeTL = toZoom(hole_min_x, floor_y_top);
+            const holeBR = toZoom(hole_max_x, floor_y_bottom);
+            ctxZoom.fillStyle = 'rgba(239, 68, 68, 0.25)';
+            ctxZoom.fillRect(holeTL.x, holeTL.y, holeBR.x - holeTL.x, holeBR.y - holeTL.y);
+            ctxZoom.strokeStyle = '#ef4444'; ctxZoom.lineWidth = 2; ctxZoom.setLineDash([5, 5]);
+            ctxZoom.strokeRect(holeTL.x, holeTL.y, holeBR.x - holeTL.x, holeBR.y - holeTL.y);
+            ctxZoom.setLineDash([]);
+
+            // 可動域の軌跡 (薄いペダルを複数描画)
+            for(let a = state.angle_min; a <= state.angle_max; a += 5) {
+                let tRad = (a - 90) * Math.PI / 180;
+                drawRectPedal(ctxZoom, toZoom, ZOOM_SCALE, state.pedal_pivot_x, pedal_pivot_y, state.pedal_upper_len, state.pedal_lower_len, state.pedal_thick, tRad, 'rgba(59, 130, 246, 0.08)', 'rgba(30, 58, 138, 0.1)', true, 1);
+            }
+
+            // 現在のペダル
+            drawRectPedal(ctxZoom, toZoom, ZOOM_SCALE, state.pedal_pivot_x, pedal_pivot_y, state.pedal_upper_len, state.pedal_lower_len, state.pedal_thick, tiltRad, 'rgba(59, 130, 246, 0.8)', 'rgba(30, 58, 138, 1)', true, 1);
+            drawHinge(ctxZoom, toZoom, state.pedal_pivot_x, pedal_pivot_y);
+
+            // 寸法線の描画
+            const dimY = holeBR.y + 25; // 穴の下に余白
+            ctxZoom.beginPath();
+            ctxZoom.moveTo(holeTL.x, holeBR.y + 5); ctxZoom.lineTo(holeTL.x, dimY + 10);
+            ctxZoom.moveTo(holeBR.x, holeBR.y + 5); ctxZoom.lineTo(holeBR.x, dimY + 10);
+            
+            // 矢印線
+            ctxZoom.moveTo(holeTL.x, dimY); ctxZoom.lineTo(holeBR.x, dimY);
+            ctxZoom.moveTo(holeTL.x, dimY); ctxZoom.lineTo(holeTL.x + 8, dimY - 4);
+            ctxZoom.moveTo(holeTL.x, dimY); ctxZoom.lineTo(holeTL.x + 8, dimY + 4);
+            ctxZoom.moveTo(holeBR.x, dimY); ctxZoom.lineTo(holeBR.x - 8, dimY - 4);
+            ctxZoom.moveTo(holeBR.x, dimY); ctxZoom.lineTo(holeBR.x - 8, dimY + 4);
+            ctxZoom.strokeStyle = '#b91c1c'; ctxZoom.lineWidth = 1.5; ctxZoom.stroke();
+
+            // 寸法テキスト
+            ctxZoom.fillStyle = '#b91c1c'; ctxZoom.font = 'bold 13px sans-serif'; ctxZoom.textAlign = 'center';
+            ctxZoom.fillText(`${hole_length.toFixed(1)} cm`, (holeTL.x + holeBR.x)/2, dimY - 10);
+            
+            // 情報テキスト
+            ctxZoom.fillStyle = '#0f172a'; ctxZoom.font = '12px sans-serif'; ctxZoom.textAlign = 'left';
+            ctxZoom.fillText(`▶ 左端(X): ${hole_min_x.toFixed(1)}`, holeTL.x - 10, holeBR.y + 45);
+            ctxZoom.textAlign = 'right';
+            ctxZoom.fillText(`右端(X): ${hole_max_x.toFixed(1)} ◀`, holeBR.x + 10, holeBR.y + 45);
+        }
+
+        drawAll(); 
+    </script>
+</body>
+</html>
